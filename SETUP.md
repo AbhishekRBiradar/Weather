@@ -1,15 +1,18 @@
 # Setup & Deployment Guide
 
-This guide explains how to deploy the **Automated GitHub Profile Weather Dashboard** into your existing GitHub profile repository (`AbhishekRBiradar/AbhishekRBiradar`), configure `WEATHER_API_KEY`, test locally on Windows PowerShell, and troubleshoot common issues.
+This guide explains how to deploy the **Automated GitHub Profile Weather Dashboard** (powered by **OpenWeatherMap**) into your existing GitHub profile repository (`AbhishekRBiradar/AbhishekRBiradar`), configure your API key secret, test locally on Windows PowerShell, and troubleshoot common issues.
 
 ---
 
-## 1. Obtain a WeatherAPI.com API Key
+## 1. Obtain an OpenWeatherMap API Key
 
-1. Visit [https://www.weatherapi.com/](https://www.weatherapi.com/) and click **Sign Up** to create a free account.
-2. Verify your email address and log in to your WeatherAPI dashboard.
-3. Copy your **API Key** from the dashboard homepage.
-4. Keep this key private—never commit it to `README.md`, workflow files, or Python source files.
+1. Visit [https://openweathermap.org/api](https://openweathermap.org/api) and create a free account.
+2. Open **My API keys** in your OpenWeatherMap account dashboard and copy your key.
+3. **Important activation delay:** Newly created OpenWeatherMap API keys take **10 minutes to 2 hours** before returning HTTP `200` (before activation, OpenWeatherMap returns HTTP `401 Invalid API key`).
+4. **Forecast resolution note:**
+   - Standard free OpenWeatherMap keys include **Geocoding `1.0`**, **Current Weather `2.5`**, and **5-Day / 3-Hour Forecast `2.5`** (8 × 3-hour slots covering the next 24 hours).
+   - If you also activate **One Call API 3.0** (`1,000` free calls/day with billing enabled), `scripts/update_weather.py` automatically detects it in `auto` mode and renders **24 × 1-hour** columns.
+5. Keep your API key private—never commit it to `README.md`, workflow files, or Python source files.
 
 ---
 
@@ -24,12 +27,12 @@ Your profile repository is **`https://github.com/AbhishekRBiradar/AbhishekRBirad
    cd AbhishekRBiradar
    ```
 
-2. Copy these files from this weather project into the root of your `AbhishekRBiradar` repository:
+2. Copy these files from this repository into the root of your `AbhishekRBiradar` repository:
    - `.github/workflows/weather.yml`
    - `scripts/update_weather.py`
    - `requirements.txt` (optional reference file; no external packages required)
 
-3. Add the weather markers to your existing `AbhishekRBiradar/README.md` **without deleting your existing content** (for example, near the bottom above your footer or below your GitHub Activity section):
+3. Add the weather markers to your existing `AbhishekRBiradar/README.md` **without deleting your existing content**:
 
    ```markdown
    <!-- WEATHER-START -->
@@ -45,20 +48,20 @@ Your profile repository is **`https://github.com/AbhishekRBiradar/AbhishekRBirad
 
    ```powershell
    git add .github/workflows/weather.yml scripts/update_weather.py requirements.txt README.md
-   git commit -m "feat: add automated WeatherAPI profile dashboard"
+   git commit -m "feat: add automated OpenWeatherMap profile dashboard"
    git push origin main
    ```
 
 ---
 
-## 3. Configure `WEATHER_API_KEY` in GitHub Secrets
+## 3. Configure `OPENWEATHER_API_KEY` (or `WEATHER_API_KEY`) in GitHub Secrets
 
 1. Open **`https://github.com/AbhishekRBiradar/AbhishekRBiradar`** on GitHub.
 2. Go to **Settings** → **Secrets and variables** → **Actions**.
 3. Under the **Secrets** tab, click **New repository secret**.
 4. Set:
-   - **Name:** `WEATHER_API_KEY`
-   - **Secret:** `<your WeatherAPI.com API key>`
+   - **Name:** `OPENWEATHER_API_KEY` *(or `WEATHER_API_KEY` — the workflow supports either name)*
+   - **Secret:** `<your active OpenWeatherMap API key>`
 5. Click **Add secret**.
 
 ---
@@ -104,26 +107,16 @@ GitHub Actions schedules run in **UTC**, and IST is **UTC+05:30**:
 
 - **No-op protection:** If the rendered weather block has not changed since the previous run, the workflow skips creating a commit.
 - **Concurrency protection:** `concurrency` prevents parallel workflow runs from conflicting while pushing to `README.md`.
-- **GitHub cron note:** GitHub Actions scheduled workflows can experience a few minutes of queue delay at top-of-hour/half-hour UTC boundaries on public runners.
 
 ---
 
-## 7. How to Change the City (or Timezone)
+## 7. How to Change the City, Timezone, or Forecast Mode
 
-The default location is `Bengaluru, Karnataka, India` (`Asia/Kolkata`). You can change it without modifying Python code:
+The default location is `Bengaluru, Karnataka, India` (`Asia/Kolkata`). You can customize behavior using **Settings → Secrets and variables → Actions → Variables**:
 
-### Option A — GitHub Repository Variable (Recommended)
-1. Go to **Settings** → **Secrets and variables** → **Actions** → **Variables** tab.
-2. Click **New repository variable**.
-3. Name: `WEATHER_CITY`, Value: e.g. `Mumbai, Maharashtra, India` or `London, United Kingdom`.
-4. *(Optional)* Add `WEATHER_TIMEZONE` (e.g., `Europe/London`) if you want to override the timezone returned by WeatherAPI.
-
-### Option B — Edit Workflow Fallback
-In `.github/workflows/weather.yml`, update the fallback string:
-
-```yaml
-WEATHER_CITY: ${{ vars.WEATHER_CITY || 'Your City, State, Country' }}
-```
+- `WEATHER_CITY`: e.g., `Bengaluru,IN`, `Mumbai, Maharashtra, India`, `London,GB`, or coordinates `12.9716,77.5946`.
+- `WEATHER_TIMEZONE`: optional IANA timezone override (e.g., `Europe/London`).
+- `WEATHER_OWM_MODE`: `auto` (default: uses One Call `3.0` if active on your key, else falls back to `2.5/forecast`), `forecast25`, or `onecall30`.
 
 ---
 
@@ -140,24 +133,22 @@ python --version
 # Validate Python syntax
 python -m py_compile scripts/update_weather.py tests/test_update_weather.py
 
-# Run full offline test suite using mock WeatherAPI data
+# Run full offline test suite using mock OpenWeatherMap data
 python -m unittest discover -s tests -v
 ```
 
 ### B. Dry-Run With a Mock JSON File
 
-Create or point to a mock WeatherAPI JSON file and preview without changing `README.md`:
-
 ```powershell
-python scripts/update_weather.py --mock-file .\path\to\sample_forecast.json --dry-run
+python scripts/update_weather.py --mock-file .\path\to\sample_owm_bundle.json --dry-run
 ```
 
-### C. Test With a Live WeatherAPI Key (PowerShell)
+### C. Test With a Live OpenWeatherMap Key (PowerShell)
 
-Use temporary session environment variables so your API key is never saved to disk or shell history in files:
+Use temporary session environment variables so your API key is never saved to disk:
 
 ```powershell
-$env:WEATHER_API_KEY = "your_weatherapi_key_here"
+$env:OPENWEATHER_API_KEY = "your_openweathermap_key_here"
 $env:WEATHER_CITY = "Bengaluru, Karnataka, India"
 $env:WEATHER_TIMEZONE = "Asia/Kolkata"
 
@@ -169,7 +160,7 @@ Copy-Item README.md README.test.md
 python scripts/update_weather.py --readme README.test.md
 
 # Clear the key from your PowerShell session when finished
-Remove-Item Env:WEATHER_API_KEY
+Remove-Item Env:OPENWEATHER_API_KEY
 ```
 
 ---
@@ -178,11 +169,10 @@ Remove-Item Env:WEATHER_API_KEY
 
 | Symptom / Log Message | Likely Cause | Fix |
 |---|---|---|
-| `[ERROR] WEATHER_API_KEY is missing or empty.` | Secret not created or misspelled | Add `WEATHER_API_KEY` under **Settings → Secrets and variables → Actions → Secrets**. |
-| `Authentication failed (HTTP 401, API code 2006/2008)` | Invalid, expired, or disabled WeatherAPI key | Verify the active key in your WeatherAPI dashboard and update the `WEATHER_API_KEY` secret. |
-| `WeatherAPI quota, access, or rate limit error (HTTP 403/429, API code 2007)` | Monthly WeatherAPI free-tier call limit reached | Check usage in WeatherAPI dashboard; wait for reset or upgrade plan. |
-| `Invalid WeatherAPI request or location (HTTP 400, API code 1006)` | `WEATHER_CITY` could not be resolved by WeatherAPI | Verify spelling (e.g., `Bengaluru, Karnataka, India` or `lat,lon`). |
-| `WeatherAPI request timed out` / `Network error` | Temporary upstream outage or network issue | Re-run manually; existing valid `README.md` weather content is preserved automatically. |
+| `[ERROR] OPENWEATHER_API_KEY / WEATHER_API_KEY is missing or empty.` | Secret not created or misspelled | Add `OPENWEATHER_API_KEY` (or `WEATHER_API_KEY`) under **Settings → Secrets and variables → Actions → Secrets**. |
+| `OpenWeatherMap authentication failed (HTTP 401, cod=401)` | Newly generated OpenWeatherMap key not yet active, or invalid key | Wait 10–120 minutes after creating a new OpenWeatherMap key, verify the active key in your OpenWeatherMap dashboard, and update the secret. |
+| `OpenWeatherMap quota or rate limit exceeded (HTTP 403/429)` | Free tier call limit reached (60 calls/min or 1,000/day on One Call 3.0) | Wait for quota reset or set repository variable `WEATHER_OWM_MODE=forecast25` to skip `3.0/onecall`. |
+| `OpenWeatherMap could not find a location matching ...` | Unrecognized city query format | Try `City,CountryCode` (e.g., `Bengaluru,IN`) or `lat,lon` coordinates. |
+| `OpenWeatherMap request timed out` / `Network error` | Temporary upstream outage or network issue | Re-run manually; existing valid `README.md` weather content is preserved automatically. |
 | `[ERROR] Invalid weather markers in README` | Only one of `<!-- WEATHER-START -->` / `<!-- WEATHER-END -->` exists, markers are reversed, or duplicated | Ensure both markers exist once in `README.md` in the order `START` then `END`. |
-| `remote: Permission to .../AbhishekRBiradar.git denied to github-actions[bot]` (`403`) | Repository Actions token lacks write permission or `main` branch protection blocks bots | Enable **Read and write permissions** under **Settings → Actions → General → Workflow permissions**, and verify branch protection rules don't block `github-actions[bot]`. |
-| Workflow succeeds but shows `"No weather changes detected"` | Rendered weather output matched `README.md` byte-for-byte | Normal behavior when data hasn't changed since the previous run. |
+| `remote: Permission to .../AbhishekRBiradar.git denied to github-actions[bot]` (`403`) | Repository Actions token lacks write permission or branch protection blocks bots | Enable **Read and write permissions** under **Settings → Actions → General → Workflow permissions**. |

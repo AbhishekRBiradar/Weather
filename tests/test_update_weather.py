@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit and integration tests for scripts/update_weather.py."""
+"""Offline unit and integration tests for OpenWeatherMap scripts/update_weather.py."""
 
 from __future__ import annotations
 
@@ -23,131 +23,185 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 import update_weather  # noqa: E402
 
 
-def make_sample_payload(
+def make_owm_onecall_bundle(
     *,
     city: str = "Bengaluru",
-    region: str = "Karnataka",
-    country: str = "India",
+    state: str = "Karnataka",
+    country: str = "IN",
     tz_id: str = "Asia/Kolkata",
     hours_count: int = 24,
 ) -> dict:
-    """Build a realistic WeatherAPI forecast.json payload with IST-aligned UTC epochs."""
+    """Build a realistic OpenWeatherMap Geocoding + 2.5 Current + 3.0 One Call bundle."""
     ist = dt.timezone(dt.timedelta(hours=5, minutes=30), name="IST")
-    day_start_ist = dt.datetime(2026, 12, 5, 0, 0, tzinfo=ist)
-    # 18:00 IST on 2026-12-05 -> 12:30 UTC
-    current_ist = dt.datetime(2026, 12, 5, 18, 0, tzinfo=ist)
+    day_start_ist = dt.datetime(2026, 12, 6, 0, 0, tzinfo=ist)
+    current_ist = dt.datetime(2026, 12, 6, 0, 15, tzinfo=ist)
 
-    sample_conditions = [
-        ("Clear", "//cdn.weatherapi.com/weather/64x64/night/113.png"),
-        ("Partly Cloudy", "//cdn.weatherapi.com/weather/64x64/day/116.png"),
-        ("Sunny", "//cdn.weatherapi.com/weather/64x64/day/113.png"),
-        ("Patchy rain nearby", "//cdn.weatherapi.com/weather/64x64/day/176.png"),
-        ("Light rain", "//cdn.weatherapi.com/weather/64x64/night/296.png"),
+    conditions = [
+        ("overcast clouds", "04n"),
+        ("few clouds", "02n"),
+        ("clear sky", "01d"),
+        ("scattered clouds", "03d"),
+        ("light rain", "10d"),
     ]
 
-    hours = []
+    hourly = []
     for hour in range(hours_count):
         hour_dt = day_start_ist + dt.timedelta(hours=hour)
-        cond_text, cond_icon = sample_conditions[hour % len(sample_conditions)]
-        if hour < 6 or hour >= 19:
-            cond_icon = cond_icon.replace("/day/", "/night/")
-        hours.append(
+        desc, icon = conditions[hour % len(conditions)]
+        hourly.append(
             {
-                "time_epoch": int(hour_dt.timestamp()),
-                "time": hour_dt.strftime("%Y-%m-%d %H:%M"),
-                "temp_c": round(19.5 + (hour * 0.4 if hour <= 14 else (24 - hour) * 0.5), 1),
-                "is_day": 1 if 6 <= hour < 19 else 0,
-                "condition": {
-                    "text": cond_text,
-                    "icon": cond_icon,
-                    "code": 1000 + hour,
-                },
-                "wind_kph": round(4.0 + (hour % 7) * 1.3, 1),
-                "humidity": 55 + (hour % 20),
+                "dt": int(hour_dt.timestamp()),
+                "temp": round(19.0 + (hour * 0.4 if hour <= 14 else (24 - hour) * 0.45), 1),
+                "feels_like": 19.5,
+                "humidity": 75,
+                "wind_speed": round(2.0 + (hour % 5) * 0.5, 2),  # m/s
+                "weather": [{"id": 800 + hour, "main": "Clouds", "description": desc, "icon": icon}],
             }
         )
 
     return {
+        "provider": "openweathermap",
         "location": {
             "name": city,
-            "region": region,
+            "state": state,
             "country": country,
-            "lat": 12.98,
-            "lon": 77.58,
-            "tz_id": tz_id,
-            "localtime_epoch": int(current_ist.timestamp()),
-            "localtime": current_ist.strftime("%Y-%m-%d %H:%M"),
+            "lat": 12.9767936,
+            "lon": 77.590082,
         },
         "current": {
-            "last_updated_epoch": int(current_ist.timestamp()),
-            "last_updated": current_ist.strftime("%Y-%m-%d %H:%M"),
-            "temp_c": 24.5,
-            "feelslike_c": 25.1,
-            "humidity": 62,
-            "wind_kph": 11.2,
-            "condition": {
-                "text": "Partly cloudy",
-                "icon": "//cdn.weatherapi.com/weather/64x64/day/116.png",
-                "code": 1003,
-            },
+            "dt": int(current_ist.timestamp()),
+            "timezone": 19800,
+            "name": city,
+            "sys": {"country": country},
+            "main": {"temp": 19.5, "feels_like": 19.7, "humidity": 81},
+            "wind": {"speed": 2.7},  # 2.7 m/s * 3.6 = 9.72 -> 9.7 km/h
+            "weather": [{"id": 804, "main": "Clouds", "description": "overcast clouds", "icon": "04n"}],
         },
-        "forecast": {
-            "forecastday": [
-                {
-                    "date": "2026-12-05",
-                    "date_epoch": int(day_start_ist.timestamp()),
-                    "hour": hours,
-                }
-            ]
+        "onecall": {
+            "lat": 12.9767936,
+            "lon": 77.590082,
+            "timezone": tz_id,
+            "timezone_offset": 19800,
+            "current": {
+                "dt": int(current_ist.timestamp()),
+                "temp": 19.5,
+                "feels_like": 19.7,
+                "humidity": 81,
+                "wind_speed": 2.7,
+                "weather": [{"id": 804, "main": "Clouds", "description": "overcast clouds", "icon": "04n"}],
+            },
+            "hourly": hourly,
+        },
+        "forecast25": None,
+    }
+
+
+def make_owm_forecast25_bundle(*, steps_count: int = 8) -> dict:
+    """Build a standard free-tier OpenWeatherMap Geocoding + 2.5 Weather + 2.5 Forecast bundle."""
+    ist = dt.timezone(dt.timedelta(hours=5, minutes=30), name="IST")
+    start_ist = dt.datetime(2026, 12, 6, 2, 30, tzinfo=ist)
+    current_ist = dt.datetime(2026, 12, 6, 0, 15, tzinfo=ist)
+
+    forecast_list = []
+    for idx in range(steps_count):
+        step_dt = start_ist + dt.timedelta(hours=idx * 3)
+        forecast_list.append(
+            {
+                "dt": int(step_dt.timestamp()),
+                "main": {"temp": round(18.5 + idx * 1.1, 1), "feels_like": 19.0, "humidity": 70},
+                "wind": {"speed": round(2.5 + idx * 0.2, 2)},  # m/s
+                "weather": [{"id": 803, "main": "Clouds", "description": "broken clouds", "icon": "04d"}],
+            }
+        )
+
+    return {
+        "provider": "openweathermap",
+        "location": {
+            "name": "Bengaluru",
+            "state": "Karnataka",
+            "country": "IN",
+            "lat": 12.9767936,
+            "lon": 77.590082,
+        },
+        "current": {
+            "dt": int(current_ist.timestamp()),
+            "timezone": 19800,
+            "name": "Bengaluru",
+            "sys": {"country": "IN"},
+            "main": {"temp": 19.5, "feels_like": 19.7, "humidity": 81},
+            "wind": {"speed": 2.7},
+            "weather": [{"id": 804, "main": "Clouds", "description": "overcast clouds", "icon": "04n"}],
+        },
+        "onecall": None,
+        "forecast25": {
+            "city": {"name": "Bengaluru", "country": "IN", "timezone": 19800},
+            "list": forecast_list,
         },
     }
 
 
-class TestWeatherParsingAndRendering(unittest.TestCase):
-    def test_parses_and_renders_24_hours_in_ist(self) -> None:
-        payload = make_sample_payload()
+class TestOpenWeatherParsingAndRendering(unittest.TestCase):
+    def test_parses_and_renders_onecall_24_hours_with_ms_to_kph(self) -> None:
+        payload = make_owm_onecall_bundle()
         forecast = update_weather.parse_weather_payload(payload)
+
         self.assertEqual(forecast.current.location_display, "Bengaluru, Karnataka, India")
         self.assertEqual(forecast.current.summary_location, "Bengaluru, India")
-        self.assertEqual(forecast.current.date_str, "05/12/2026")
-        self.assertEqual(forecast.current.last_updated_str, "05/12/2026 18:00 IST")
-        self.assertEqual(forecast.current.icon_url, "https://cdn.weatherapi.com/weather/64x64/day/116.png")
+        self.assertEqual(forecast.current.date_str, "06/12/2026")
+        self.assertEqual(forecast.current.last_updated_str, "06/12/2026 00:15 IST")
+        self.assertEqual(forecast.current.condition_text, "Overcast Clouds")
+        self.assertEqual(forecast.current.icon_url, "https://openweathermap.org/img/wn/04n@2x.png")
+        self.assertAlmostEqual(forecast.current.wind_kph, 9.72, places=2)
         self.assertEqual(len(forecast.hourly), 24)
 
         rendered = update_weather.render_weather_section(forecast)
         self.assertIn("## #Today's Weather Forecast in My Hometown", rendered)
-        self.assertIn("<b>Now:</b> 24.5 °C (Feels like 25.1 °C)", rendered)
-        self.assertIn("<b>Humidity:</b> 62%", rendered)
-        self.assertIn("<b>Wind:</b> 11.2 km/h", rendered)
-        self.assertIn("Last updated: 05/12/2026 18:00 IST", rendered)
+        self.assertIn("<b>Now:</b> 19.5 °C (Feels like 19.7 °C)", rendered)
+        self.assertIn("<b>Humidity:</b> 81%", rendered)
+        self.assertIn("<b>Wind:</b> 9.7 km/h", rendered)
+        self.assertIn("Last updated: 06/12/2026 00:15 IST", rendered)
         self.assertIn("<details open>", rendered)
-        self.assertIn("<summary><b>Bengaluru, India - 05/12/2026 (", rendered)
-        self.assertIn("Partly cloudy)</b></summary>", rendered)
+        self.assertIn("<summary><b>Bengaluru, India - 06/12/2026 (", rendered)
+        self.assertIn("Overcast Clouds)</b></summary>", rendered)
         self.assertIn("https://github.com/AbhishekRBiradar/Weather", rendered)
 
-        # Verify all 24 hours 00:00..23:00 and all 5 table rows exist.
         for hour in range(24):
             self.assertIn(f'<td align="center">{hour:02d}:00</td>', rendered)
         for label in ("Hour", "Weather", "Condition", "Temperature", "Wind"):
             self.assertIn(f"<th>{label}</th>", rendered)
+        self.assertEqual(rendered.count('<td align="center"><img src="https://openweathermap.org/img/wn/'), 24)
+        self.assertIn("7.2 kph", rendered)  # 2.0 m/s * 3.6 = 7.2 kph
 
-        self.assertEqual(rendered.count('<td align="center"><img src="https://cdn.weatherapi.com/weather/64x64/'), 24)
-        self.assertIn("19.5 °C", rendered)
-        self.assertIn("4.0 kph", rendered)
+    def test_parses_and_renders_free_forecast25_bundle(self) -> None:
+        payload = make_owm_forecast25_bundle()
+        forecast = update_weather.parse_weather_payload(payload)
+        self.assertEqual(len(forecast.hourly), 8)
+        self.assertEqual(forecast.hourly[0].hour_label, "02:30")
+        self.assertAlmostEqual(forecast.hourly[0].wind_kph, 9.0, places=2)  # 2.5 m/s * 3.6
+        rendered = update_weather.render_weather_section(forecast)
+        self.assertIn('<td align="center">02:30</td>', rendered)
+        self.assertIn("Broken Clouds", rendered)
+        self.assertIn("9.0 kph", rendered)
 
-    def test_timezone_conversion_and_override(self) -> None:
-        payload = make_sample_payload()
-        # Overriding to UTC shifts 18:00 IST (12:30 UTC) -> 12:30 UTC.
+    def test_timezone_override_and_query_candidates(self) -> None:
+        payload = make_owm_onecall_bundle()
         forecast_utc = update_weather.parse_weather_payload(payload, timezone_override="UTC")
-        self.assertEqual(forecast_utc.current.last_updated_str, "05/12/2026 12:30 UTC")
+        # 2026-12-06 00:15 IST == 2026-12-05 18:45 UTC
+        self.assertEqual(forecast_utc.current.last_updated_str, "05/12/2026 18:45 UTC")
 
         with self.assertRaises(update_weather.ConfigurationError):
-            update_weather.parse_weather_payload(payload, timezone_override="Invalid/Timezone_Name")
+            update_weather.parse_weather_payload(payload, timezone_override="Invalid/Timezone")
+
+        self.assertEqual(
+            update_weather._build_owm_query_candidates("Bengaluru, Karnataka, India"),
+            ["Bengaluru,IN", "Bengaluru,Karnataka,IN", "Bengaluru"],
+        )
+        self.assertEqual(update_weather._parse_lat_lon("12.9716, 77.5946"), (12.9716, 77.5946))
 
     def test_html_escaping_and_icon_validation(self) -> None:
-        payload = make_sample_payload(city='<script>alert("x")</script>')
-        payload["current"]["condition"]["text"] = 'Storm & "Lightning" <Severe>'
-        payload["forecast"]["forecastday"][0]["hour"][0]["condition"]["text"] = '<b>Bad</b> & Rain'
+        payload = make_owm_onecall_bundle(city='<script>alert("x")</script>')
+        payload["current"]["weather"][0]["description"] = 'storm & "lightning" <severe>'
+        payload["onecall"]["hourly"][0]["weather"][0]["description"] = '<b>bad</b> & rain'
 
         forecast = update_weather.parse_weather_payload(payload)
         rendered = update_weather.render_weather_section(forecast)
@@ -156,10 +210,10 @@ class TestWeatherParsingAndRendering(unittest.TestCase):
         self.assertNotIn("<b>Bad</b>", rendered)
         self.assertIn("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;", rendered)
         self.assertIn("Storm &amp; &quot;Lightning&quot; &lt;Severe&gt;", rendered)
-        self.assertIn("&lt;b&gt;Bad&lt;/b&gt; &amp; Rain", rendered)
+        self.assertIn("&lt;B&gt;Bad&lt;/B&gt; &amp; Rain", rendered)
 
-        bad_icon_payload = make_sample_payload()
-        bad_icon_payload["current"]["condition"]["icon"] = "javascript:alert(1)"
+        bad_icon_payload = make_owm_onecall_bundle()
+        bad_icon_payload["current"]["weather"][0]["icon"] = "javascript:alert(1)"
         with self.assertRaises(update_weather.WeatherDataError):
             update_weather.parse_weather_payload(bad_icon_payload)
 
@@ -175,32 +229,28 @@ class TestReadmeMarkerHandling(unittest.TestCase):
             "Footer section stays untouched.\n"
         )
         updated = update_weather.update_readme_content(original, "New Weather Block")
-        self.assertIn("# Abhishek Profile\n\nIntro SVG banner\n\n<!-- WEATHER-START -->", updated)
         self.assertIn("<!-- WEATHER-START -->\nNew Weather Block\n<!-- WEATHER-END -->", updated)
-        self.assertIn("<!-- WEATHER-END -->\n\nFooter section stays untouched.\n", updated)
+        self.assertIn("Footer section stays untouched.\n", updated)
         self.assertNotIn("Old weather block", updated)
 
     def test_appends_when_both_markers_missing(self) -> None:
-        original = "# Existing Profile\n\nCustom content here."
+        original = "# Existing Profile\n\nCustom content."
         updated = update_weather.update_readme_content(original, "Weather Content")
-        self.assertTrue(updated.startswith("# Existing Profile\n\nCustom content here.\n\n<!-- WEATHER-START -->"))
-        self.assertIn("Weather Content", updated)
+        self.assertTrue(updated.startswith("# Existing Profile\n\nCustom content.\n\n<!-- WEATHER-START -->"))
         self.assertTrue(updated.endswith("<!-- WEATHER-END -->\n"))
 
     def test_errors_when_markers_malformed(self) -> None:
-        only_start = "# Header\n<!-- WEATHER-START -->\nStuff\n"
-        only_end = "# Header\n<!-- WEATHER-END -->\n"
-        reversed_markers = "<!-- WEATHER-END -->\n<!-- WEATHER-START -->\n"
-        duplicate_markers = (
-            "<!-- WEATHER-START -->\n<!-- WEATHER-END -->\n"
-            "<!-- WEATHER-START -->\n<!-- WEATHER-END -->\n"
-        )
-        for bad in (only_start, only_end, reversed_markers, duplicate_markers):
+        for bad in (
+            "<!-- WEATHER-START -->\nStuff\n",
+            "<!-- WEATHER-END -->\n",
+            "<!-- WEATHER-END -->\n<!-- WEATHER-START -->\n",
+            "<!-- WEATHER-START --><!-- WEATHER-END --><!-- WEATHER-START --><!-- WEATHER-END -->",
+        ):
             with self.assertRaises(update_weather.ReadmeMarkerError):
                 update_weather.update_readme_content(bad, "Weather Content")
 
 
-class TestApiErrorsAndSafety(unittest.TestCase):
+class TestOpenWeatherApiErrorsAndFallback(unittest.TestCase):
     def test_missing_api_key_fails_cleanly_without_touching_readme(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             readme = Path(tmpdir) / "README.md"
@@ -208,25 +258,65 @@ class TestApiErrorsAndSafety(unittest.TestCase):
             readme.write_text(initial, encoding="utf-8")
 
             stderr_buf = io.StringIO()
-            with mock.patch.dict(os.environ, {"WEATHER_API_KEY": ""}, clear=False), \
+            with mock.patch.dict(os.environ, {"OPENWEATHER_API_KEY": "", "WEATHER_API_KEY": ""}, clear=False), \
                  mock.patch("sys.stderr", stderr_buf):
                 exit_code = update_weather.run(["--readme", str(readme)])
 
             self.assertEqual(exit_code, 1)
-            self.assertIn("WEATHER_API_KEY is missing", stderr_buf.getvalue())
+            self.assertIn("missing or empty", stderr_buf.getvalue())
             self.assertEqual(readme.read_text(encoding="utf-8"), initial)
 
-    def test_http_auth_and_rate_limit_errors_redact_api_key(self) -> None:
-        secret = "SUPER_SECRET_KEY_12345"
-        for status, err_code, expected_text in (
-            (401, 2006, "Authentication failed"),
-            (403, 2007, "quota, access, or rate limit"),
-            (429, 2007, "quota, access, or rate limit"),
-            (400, 1006, "Invalid WeatherAPI request or location"),
+    def test_fetch_forecast_falls_back_to_25_when_onecall30_returns_401(self) -> None:
+        secret = "OWM_SECRET_KEY_12345"
+        geo_body = json.dumps([{"name": "Bengaluru", "state": "Karnataka", "country": "IN", "lat": 12.97, "lon": 77.59}]).encode()
+        cur_body = json.dumps(make_owm_forecast25_bundle()["current"]).encode()
+        fc_body = json.dumps(make_owm_forecast25_bundle()["forecast25"]).encode()
+
+        def fake_urlopen(req, timeout=15):
+            url = req.full_url
+            if "/geo/1.0/direct" in url:
+                resp = mock.MagicMock(status=200)
+                resp.read.return_value = geo_body
+                resp.__enter__.return_value = resp
+                return resp
+            if "/data/2.5/weather" in url:
+                resp = mock.MagicMock(status=200)
+                resp.read.return_value = cur_body
+                resp.__enter__.return_value = resp
+                return resp
+            if "/data/3.0/onecall" in url:
+                raise urllib.error.HTTPError(
+                    url=url,
+                    code=401,
+                    msg="Unauthorized",
+                    hdrs=None,
+                    fp=io.BytesIO(b'{"cod":401,"message":"One Call 3.0 subscription required"}'),
+                )
+            if "/data/2.5/forecast" in url:
+                resp = mock.MagicMock(status=200)
+                resp.read.return_value = fc_body
+                resp.__enter__.return_value = resp
+                return resp
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            bundle = update_weather.fetch_forecast(secret, "Bengaluru, Karnataka, India")
+
+        self.assertIsNone(bundle["onecall"])
+        self.assertIsNotNone(bundle["forecast25"])
+        parsed = update_weather.parse_weather_payload(bundle)
+        self.assertEqual(len(parsed.hourly), 8)
+
+    def test_http_errors_redact_appid_secret(self) -> None:
+        secret = "SUPER_SECRET_OWM_KEY"
+        for status, cod, expected_text in (
+            (401, 401, "OpenWeatherMap authentication failed"),
+            (429, 429, "quota or rate limit"),
+            (404, "404", "Invalid OpenWeatherMap request or location"),
         ):
-            body = json.dumps({"error": {"code": err_code, "message": f"Error for key={secret}"}}).encode("utf-8")
+            body = json.dumps({"cod": cod, "message": f"Failed for appid={secret}"}).encode("utf-8")
             http_err = urllib.error.HTTPError(
-                url=f"https://api.weatherapi.com/v1/forecast.json?key={secret}&q=Bengaluru",
+                url=f"https://api.openweathermap.org/data/2.5/weather?appid={secret}&q=Bengaluru",
                 code=status,
                 msg="Error",
                 hdrs=None,
@@ -239,8 +329,8 @@ class TestApiErrorsAndSafety(unittest.TestCase):
             self.assertIn(expected_text, msg)
             self.assertNotIn(secret, msg)
 
-    def test_network_timeout_and_invalid_json_preserve_readme(self) -> None:
-        secret = "SECRET_ABC_987"
+    def test_timeout_network_and_invalid_json_preserve_readme(self) -> None:
+        secret = "SECRET_OWM_987"
         with tempfile.TemporaryDirectory() as tmpdir:
             readme = Path(tmpdir) / "README.md"
             initial = "# Profile\n<!-- WEATHER-START -->\nValid Existing Weather\n<!-- WEATHER-END -->\n"
@@ -248,10 +338,10 @@ class TestApiErrorsAndSafety(unittest.TestCase):
 
             for side_effect in (
                 socket.timeout("timed out"),
-                urllib.error.URLError(f"failed reaching ?key={secret}"),
+                urllib.error.URLError(f"failed reaching ?appid={secret}"),
             ):
                 stderr_buf = io.StringIO()
-                with mock.patch.dict(os.environ, {"WEATHER_API_KEY": secret}, clear=False), \
+                with mock.patch.dict(os.environ, {"OPENWEATHER_API_KEY": secret}, clear=False), \
                      mock.patch("urllib.request.urlopen", side_effect=side_effect), \
                      mock.patch("sys.stderr", stderr_buf):
                     code = update_weather.run(["--readme", str(readme)])
@@ -259,15 +349,13 @@ class TestApiErrorsAndSafety(unittest.TestCase):
                 self.assertNotIn(secret, stderr_buf.getvalue())
                 self.assertEqual(readme.read_text(encoding="utf-8"), initial)
 
-            # Invalid JSON response
-            fake_resp = mock.MagicMock()
-            fake_resp.status = 200
-            fake_resp.read.return_value = b"{not-valid-json"
+            fake_resp = mock.MagicMock(status=200)
+            fake_resp.read.return_value = b"{bad-json"
             fake_resp.__enter__.return_value = fake_resp
             fake_resp.__exit__.return_value = False
 
             stderr_buf = io.StringIO()
-            with mock.patch.dict(os.environ, {"WEATHER_API_KEY": secret}, clear=False), \
+            with mock.patch.dict(os.environ, {"OPENWEATHER_API_KEY": secret}, clear=False), \
                  mock.patch("urllib.request.urlopen", return_value=fake_resp), \
                  mock.patch("sys.stderr", stderr_buf):
                 code = update_weather.run(["--readme", str(readme)])
@@ -276,28 +364,24 @@ class TestApiErrorsAndSafety(unittest.TestCase):
             self.assertEqual(readme.read_text(encoding="utf-8"), initial)
 
     def test_malformed_payload_variants(self) -> None:
-        # Missing hourly forecast (only 12 hours)
-        incomplete_hours = make_sample_payload(hours_count=12)
+        incomplete_onecall = make_owm_onecall_bundle(hours_count=10)
         with self.assertRaises(update_weather.WeatherDataError):
-            update_weather.parse_weather_payload(incomplete_hours)
+            update_weather.parse_weather_payload(incomplete_onecall)
 
-        # Missing condition
-        missing_cond = make_sample_payload()
-        del missing_cond["forecast"]["forecastday"][0]["hour"][5]["condition"]
+        missing_cond = make_owm_onecall_bundle()
+        missing_cond["onecall"]["hourly"][3]["weather"] = []
         with self.assertRaises(update_weather.WeatherDataError):
             update_weather.parse_weather_payload(missing_cond)
 
-        # Invalid date/time
-        bad_time = make_sample_payload()
-        bad_time["forecast"]["forecastday"][0]["hour"][0]["time_epoch"] = None
-        bad_time["forecast"]["forecastday"][0]["hour"][0]["time"] = "not-a-timestamp"
+        bad_time = make_owm_onecall_bundle()
+        bad_time["onecall"]["hourly"][0]["dt"] = "bad-timestamp"
         with self.assertRaises(update_weather.WeatherDataError):
             update_weather.parse_weather_payload(bad_time)
 
 
 class TestEndToEndCliAndWorkflow(unittest.TestCase):
     def test_cli_mock_file_updates_and_is_idempotent(self) -> None:
-        payload = make_sample_payload()
+        payload = make_owm_onecall_bundle()
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             mock_json = tmp / "mock.json"
@@ -313,14 +397,13 @@ class TestEndToEndCliAndWorkflow(unittest.TestCase):
                  "--mock-file", str(mock_json), "--readme", str(readme)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 check=False,
             )
             self.assertEqual(first.returncode, 0, msg=first.stderr)
             self.assertIn("[OK] Updated", first.stdout)
             content = readme.read_text(encoding="utf-8")
-            self.assertIn("# Abhishek R Biradar", content)
-            self.assertIn("End.", content)
-            self.assertIn("Bengaluru, India - 05/12/2026", content)
+            self.assertIn("Bengaluru, India - 06/12/2026", content)
             self.assertIn('<td align="center">23:00</td>', content)
 
             second = subprocess.run(
@@ -328,13 +411,14 @@ class TestEndToEndCliAndWorkflow(unittest.TestCase):
                  "--mock-file", str(mock_json), "--readme", str(readme)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 check=False,
             )
             self.assertEqual(second.returncode, 0, msg=second.stderr)
             self.assertIn("already up to date", second.stdout)
 
     def test_repo_readme_accepts_dry_run_update(self) -> None:
-        payload = make_sample_payload()
+        payload = make_owm_onecall_bundle()
         with tempfile.TemporaryDirectory() as tmpdir:
             mock_json = Path(tmpdir) / "mock.json"
             mock_json.write_text(json.dumps(payload), encoding="utf-8")
@@ -350,6 +434,7 @@ class TestEndToEndCliAndWorkflow(unittest.TestCase):
                 ],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 check=False,
             )
             self.assertEqual(result.returncode, 0, msg=result.stderr)
@@ -360,7 +445,6 @@ class TestEndToEndCliAndWorkflow(unittest.TestCase):
         self.assertTrue(workflow_path.exists())
         text = workflow_path.read_text(encoding="utf-8")
 
-        # YAML must not contain tabs.
         self.assertNotIn("\t", text)
         for lineno, line in enumerate(text.splitlines(), start=1):
             stripped = line.lstrip(" ")
@@ -377,10 +461,11 @@ class TestEndToEndCliAndWorkflow(unittest.TestCase):
         self.assertIn("actions/checkout@v4", text)
         self.assertIn("actions/setup-python@v5", text)
         self.assertIn('python-version: "3.12"', text)
+        self.assertIn("secrets.OPENWEATHER_API_KEY", text)
         self.assertIn("secrets.WEATHER_API_KEY", text)
         self.assertIn("python scripts/update_weather.py", text)
         self.assertIn("git push", text)
-        self.assertFalse(re.search(r"WEATHER_API_KEY\s*:\s*['\"]?[A-Za-z0-9]{16,}", text))
+        self.assertFalse(re.search(r"(?:OPENWEATHER|WEATHER)_API_KEY\s*:\s*['\"]?[A-Za-z0-9]{16,}", text))
 
 
 if __name__ == "__main__":

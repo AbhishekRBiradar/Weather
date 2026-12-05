@@ -1,16 +1,17 @@
 # Automated GitHub Profile Weather Dashboard
 
-A custom, lightweight Python + GitHub Actions project that automatically updates a live 24-hour weather forecast dashboard inside your GitHub profile `README.md` using [WeatherAPI.com](https://www.weatherapi.com/).
+A custom, lightweight Python + GitHub Actions project that automatically updates a live 24-hour weather forecast dashboard inside your GitHub profile `README.md` using [OpenWeatherMap](https://openweathermap.org/api).
 
 Designed for [`AbhishekRBiradar`](https://github.com/AbhishekRBiradar) with default configuration for **Bengaluru, Karnataka, India (`Asia/Kolkata` / IST)**, and built solely with the **Python 3.12+ standard library** (no third-party packages or external template generators).
 
 ## Features
 
 - **Custom Python 3.12+ implementation**: Uses only built-in modules (`urllib`, `json`, `datetime`, `zoneinfo`, `html`, `argparse`, `pathlib`).
+- **OpenWeatherMap integration**: Resolves location via Geocoding `1.0`, fetches Current Weather `2.5`, and automatically uses One Call `3.0` (24 × 1-hour forecast) when subscribed or falls back seamlessly to the free `2.5/forecast` API (upcoming 24 hours in 3-hour steps).
 - **Safe marker-based updates**: Updates only the content between the `WEATHER-START` and `WEATHER-END` HTML comment markers (see [README_WEATHER_SECTION.md](README_WEATHER_SECTION.md)), preserving all existing profile content.
-- **GitHub-compatible Markdown + HTML**: Compact current summary above a collapsible `<details>` 24-hour (`00:00`–`23:00`) forecast table with WeatherAPI condition icons, descriptions, Celsius temperatures, and km/h wind speeds.
+- **GitHub-compatible Markdown + HTML**: Compact current summary above a collapsible `<details>` forecast table with OpenWeatherMap condition icons, descriptions, Celsius temperatures, and km/h wind speeds (`m/s × 3.6`).
 - **Automated 3× daily schedule**: Runs at `06:00 AM`, `12:00 PM`, and `06:00 PM` IST (`30 0,6,12 * * *` UTC) and supports manual runs via `workflow_dispatch`.
-- **Secure & resilient**: Never logs or embeds `WEATHER_API_KEY`, validates all API responses, redacts secrets in error messages, and leaves valid existing README content untouched if an API request fails.
+- **Secure & resilient**: Never logs or embeds `OPENWEATHER_API_KEY` / `WEATHER_API_KEY`, validates all API responses, redacts secrets in error messages, and leaves valid existing README content untouched if an API request fails.
 
 ## Project Structure
 
@@ -20,9 +21,9 @@ Designed for [`AbhishekRBiradar`](https://github.com/AbhishekRBiradar) with defa
 │   └── workflows/
 │       └── weather.yml          # Scheduled & manual GitHub Actions workflow
 ├── scripts/
-│   └── update_weather.py        # WeatherAPI client, validator, HTML/MD renderer & README updater
+│   └── update_weather.py        # OpenWeatherMap client, validator, HTML/MD renderer & README updater
 ├── tests/
-│   └── test_update_weather.py   # Offline unit test suite using mock WeatherAPI data
+│   └── test_update_weather.py   # Offline unit test suite using mock OpenWeatherMap data
 ├── README.md                    # Repository README with live weather marker block
 ├── README_WEATHER_SECTION.md    # Drop-in marker template for your profile README.md
 ├── requirements.txt             # Standard-library only (no external packages needed)
