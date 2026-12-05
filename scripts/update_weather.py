@@ -695,8 +695,19 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_stdio() -> None:
+    """Ensure stdout/stderr handle UTF-8 safely across Windows and Linux."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+
+
 def run(argv: list[str] | None = None) -> int:
     """CLI entrypoint returning process exit code."""
+    _configure_stdio()
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
 
@@ -725,7 +736,7 @@ def run(argv: list[str] | None = None) -> int:
             status_msg = "would update" if changed else "already up to date"
             print(
                 f"[DRY-RUN] Rendered forecast for {forecast.current.location_display} "
-                f"({forecast.current.date_str}) — {readme_path} {status_msg}."
+                f"({forecast.current.date_str}) - {readme_path} {status_msg}."
             )
         elif changed:
             print(
