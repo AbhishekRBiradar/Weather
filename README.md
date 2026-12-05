@@ -34,7 +34,7 @@ Designed for [`AbhishekRBiradar`](https://github.com/AbhishekRBiradar) with defa
 See [SETUP.md](SETUP.md) for complete deployment, GitHub Secrets, PowerShell local testing, and troubleshooting instructions.
 
 <!-- WEATHER-START -->
-### 🌦️ Today's Weather Forecast in My Hometown
+## #Today's Weather Forecast in My Hometown
 
 _Run the GitHub Actions workflow (`Update Weather Dashboard`) or execute `python scripts/update_weather.py` with `WEATHER_API_KEY` configured to populate live weather data._
 <!-- WEATHER-END -->

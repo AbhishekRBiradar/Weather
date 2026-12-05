@@ -115,23 +115,23 @@ class TestWeatherParsingAndRendering(unittest.TestCase):
         self.assertEqual(len(forecast.hourly), 24)
 
         rendered = update_weather.render_weather_section(forecast)
-        self.assertIn("### 🌦️ Today's Weather Forecast in My Hometown", rendered)
-        self.assertIn("<b>Bengaluru, Karnataka, India — 05/12/2026 (Partly cloudy)</b>", rendered)
-        self.assertIn("<b>Temperature:</b> 24.5 °C (Feels like 25.1 °C)", rendered)
+        self.assertIn("## #Today's Weather Forecast in My Hometown", rendered)
+        self.assertIn("<b>Now:</b> 24.5 °C (Feels like 25.1 °C)", rendered)
         self.assertIn("<b>Humidity:</b> 62%", rendered)
         self.assertIn("<b>Wind:</b> 11.2 km/h", rendered)
         self.assertIn("Last updated: 05/12/2026 18:00 IST", rendered)
-        self.assertIn("<details>", rendered)
-        self.assertIn("<summary><b>Bengaluru, India — 05/12/2026", rendered)
-        self.assertIn("View hourly weather forecast</b></summary>", rendered)
+        self.assertIn("<details open>", rendered)
+        self.assertIn("<summary><b>Bengaluru, India - 05/12/2026 (", rendered)
+        self.assertIn("Partly cloudy)</b></summary>", rendered)
+        self.assertIn("https://github.com/AbhishekRBiradar/Weather", rendered)
 
         # Verify all 24 hours 00:00..23:00 and all 5 table rows exist.
         for hour in range(24):
-            self.assertIn(f"<th>{hour:02d}:00</th>", rendered)
+            self.assertIn(f'<td align="center">{hour:02d}:00</td>', rendered)
         for label in ("Hour", "Weather", "Condition", "Temperature", "Wind"):
             self.assertIn(f"<th>{label}</th>", rendered)
 
-        self.assertEqual(rendered.count("<td align=\"center\"><img src=\"https://cdn.weatherapi.com/weather/64x64/"), 24)
+        self.assertEqual(rendered.count('<td align="center"><img src="https://cdn.weatherapi.com/weather/64x64/'), 24)
         self.assertIn("19.5 °C", rendered)
         self.assertIn("4.0 kph", rendered)
 
@@ -320,8 +320,8 @@ class TestEndToEndCliAndWorkflow(unittest.TestCase):
             content = readme.read_text(encoding="utf-8")
             self.assertIn("# Abhishek R Biradar", content)
             self.assertIn("End.", content)
-            self.assertIn("Bengaluru, Karnataka, India — 05/12/2026", content)
-            self.assertIn("<th>23:00</th>", content)
+            self.assertIn("Bengaluru, India - 05/12/2026", content)
+            self.assertIn('<td align="center">23:00</td>', content)
 
             second = subprocess.run(
                 [sys.executable, str(PROJECT_ROOT / "scripts" / "update_weather.py"),

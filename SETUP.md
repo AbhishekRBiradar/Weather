@@ -33,7 +33,7 @@ Your profile repository is **`https://github.com/AbhishekRBiradar/AbhishekRBirad
 
    ```markdown
    <!-- WEATHER-START -->
-   ### 🌦️ Today's Weather Forecast in My Hometown
+   ## #Today's Weather Forecast in My Hometown
 
    _Weather forecast updates automatically via GitHub Actions._
    <!-- WEATHER-END -->
